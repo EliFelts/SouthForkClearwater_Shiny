@@ -177,12 +177,29 @@ parm.cd <- c("00010", "00060")
 
 today.text <- as.character(today(tz = "America/Los_Angeles"))
 
-sfc.daily <- readNWISdv(
-  siteNumber = stites.site,
-  parameterCd = parm.cd,
-  startDate = "1990-01-01",
-  endDate = today.text
-) %>%
+# USGS connections time out intermittently, so retry before giving up
+
+read_flow <- function(max_tries = 5) {
+  for (i in seq_len(max_tries)) {
+    result <- tryCatch(
+      readNWISdv(
+        siteNumber = stites.site,
+        parameterCd = parm.cd,
+        startDate = "1990-01-01",
+        endDate = today.text
+      ),
+      error = function(e) e
+    )
+    if (!inherits(result, "error")) {
+      return(result)
+    }
+    message("USGS attempt ", i, " failed: ", conditionMessage(result))
+    if (i < max_tries) Sys.sleep(15 * i)
+  }
+  stop(result)
+}
+
+sfc.daily <- read_flow() %>%
   select(
     date = Date,
     mean_temp = X_00010_00003,
